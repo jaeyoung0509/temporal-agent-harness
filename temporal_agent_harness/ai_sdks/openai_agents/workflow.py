@@ -4,7 +4,7 @@ import functools
 import inspect
 import json
 import typing
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from datetime import timedelta
 from typing import Any
@@ -340,6 +340,75 @@ def stateful_mcp_server(
 
     return _StatefulMCPServerReference(
         name, config, server_session_config, factory_argument
+    )
+
+
+def nexus_native_mcp_server(
+    name: str,
+    endpoint: str,
+    **kwargs: Any,
+) -> "MCPServer":
+    """MCP server for ONE Nexus-native service. Pass directly to Agent(mcp_servers=[...]).
+
+    The service identified by `name` and `endpoint` must be an MCP server that is reachable
+    by Nexus with the provided `name` + `endpoint`.
+
+    Requires the `nexus-mcp` package.
+
+    Args:
+        name: The service's real Nexus service name.
+        endpoint: The Nexus endpoint name that reaches it.
+        **kwargs: Forwarded to agents.mcp.MCPServer.__init__.
+
+    Example:
+        # Using an MCP server "demo-nexus" hosted at the Nexus endpoint "nexus-hello-demo-endpoint"
+        Agent(mcp_servers=[
+            nexus_native_mcp_server("demo-nexus", "nexus-hello-demo-endpoint"),
+        ])
+    """
+    from temporal_agent_harness.ai_sdks.openai_agents._nexus_mcp import (
+        _NexusTransportMCPServer,
+    )
+
+    return _NexusTransportMCPServer({name: endpoint}, name=name, **kwargs)
+
+
+def nexus_mcp_gateway(
+    agent_id: str,
+    *,
+    gateway_name: str = "RegistryService",
+    gateway_endpoint: str = "mcp-registry-endpoint",
+    **kwargs: Any,
+) -> "MCPServer":
+    """MCP server for everything registered for one agent_id: native Nexus services
+    (called directly) and 3rd-party servers reached through the gateway -- one bag of
+    tools, one Agent(mcp_servers=[...]) entry.
+
+    Registration for an agent_id happens elsewhere, ahead of time (see
+    durable_tools_gateway's register_native/register_external) -- this only looks it up.
+    Resolved fresh on every list_tools() call; nothing is cached here, so an agent's
+    tool set can change without redeploying this workflow.
+
+    Requires the `nexus-mcp` package and a Durable Tools Gateway worker running at
+    gateway_endpoint.
+
+    Args:
+        agent_id: The agent identity to look up (e.g. "qa-agent").
+        gateway_name: The gateway's Nexus service name.
+        gateway_endpoint: The Nexus endpoint name that reaches the gateway.
+        **kwargs: Forwarded to agents.mcp.MCPServer.__init__.
+
+    Example:
+        Agent(mcp_servers=[
+            nexus_mcp_gateway("qa-agent"),
+        ])
+    """
+    from temporal_agent_harness.ai_sdks.openai_agents._nexus_mcp import (
+        _NexusAgentMCPServer,
+    )
+
+    return _NexusAgentMCPServer(
+        agent_id, gateway_name=gateway_name, gateway_endpoint=gateway_endpoint, **kwargs
     )
 
 
